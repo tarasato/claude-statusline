@@ -40,7 +40,9 @@ def tokens(n):
 def git_info(cwd):
     def git(*args):
         return subprocess.run(
-            ["git", "-C", cwd, *args], capture_output=True, text=True, timeout=1
+            # --no-optional-locks: a read-only status must not take .git/index.lock; if git is killed
+            # by the 1 s timeout while holding it, the lock is left behind and blocks later git commands.
+            ["git", "--no-optional-locks", "-C", cwd, *args], capture_output=True, text=True, timeout=1
         )
 
     try:
