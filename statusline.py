@@ -3,9 +3,16 @@
 Reads the session JSON from stdin (schema: https://code.claude.com/docs/en/statusline).
 Every field is optional — missing values are simply skipped.
 Works on Windows, Linux and macOS with Python 3.8+ (no third-party packages).
+
+Session modes that are not in the status line JSON are read from the session's own files
+(read-only, cached, a few ms): ultracode (the `/effort` "Ultracode on" notice in the transcript),
+the permission mode (`permissionMode` of the last transcript record), running workflows and their
+agents (subagents/workflows/wf_*/journal.jsonl) and the workflow size (workflowSizeGuideline in
+~/.claude.json).
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -79,6 +86,111 @@ def limit(label, window):
         left = countdown(resets - time.time())
         text += f" {DIM}↻ {time.strftime(fmt, time.localtime(resets))} ({left}){RESET}"
     return text
+ULTRA_MARK = b'"content":"<local-command-stdout>Ultracode o'  # the /effort notice (a real user record)
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-statusline-state", "sessmode.json")  # not ~/.cache/claude-statusline: that is where this repo is often cloned
+
+
+def ultracode_on(transcript):
+    """Last "Ultracode on/off" notice in the transcript; only the bytes added since last time are read."""
+    try:
+        size = os.path.getsize(transcript)
+    except OSError:
+        return False
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            cache = json.load(f)
+        if not isinstance(cache, dict):
+            cache = {}
+    except (OSError, ValueError):
+        cache = {}
+    rec = cache.get(transcript)
+    if not isinstance(rec, dict) or not isinstance(rec.get("pos"), int) or rec["pos"] > size:
+        rec = {"pos": 0, "ultra": False}
+    if rec["pos"] == size:
+        return bool(rec.get("ultra"))
+    ultra, pos, keep = bool(rec.get("ultra")), rec["pos"], len(ULTRA_MARK) + 2
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(max(0, pos - keep))
+            tail = b""
+            while True:
+                chunk = f.read(8 << 20)
+                if not chunk:
+                    break
+                buf = tail + chunk
+                i = buf.rfind(ULTRA_MARK)
+                if i >= 0 and i + len(ULTRA_MARK) + 1 < len(buf):
+                    ultra = buf[i + len(ULTRA_MARK) : i + len(ULTRA_MARK) + 2] == b"n "
+                tail = buf[-keep:]
+    except OSError:
+        return ultra
+    rec = {"pos": size, "ultra": ultra}
+    cache[transcript] = rec
+    if len(cache) > 50:
+        for k in list(cache)[: len(cache) - 50]:
+            del cache[k]
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        tmp = CACHE + ".%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f)
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
+    return ultra
+
+
+def permission_mode(transcript):
+    """permissionMode of the newest transcript record that has one (last 256 KB only)."""
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (256 << 10)))
+            buf = f.read()
+    except OSError:
+        return None
+    m = None
+    for m in re.finditer(rb'"permissionMode":"([A-Za-z]{1,24})"', buf):
+        pass
+    return m.group(1).decode() if m else None
+
+
+def workflows(transcript, idle_s=15 * 60):
+    """(running workflow runs, their agents still working) of this session."""
+    sess = transcript[:-6] if transcript.endswith(".jsonl") else transcript
+    root = os.path.join(sess, "subagents", "workflows")
+    runs = agents = 0
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return 0, 0
+    now = time.time()
+    for run in names:
+        journal = os.path.join(root, run, "journal.jsonl")
+        if not run.startswith("wf_") or os.path.exists(os.path.join(sess, "workflows", run + ".json")):
+            continue
+        try:
+            if now - os.path.getmtime(journal) > idle_s:
+                continue
+            with open(journal, "rb") as f:
+                text = f.read(4 << 20)
+        except OSError:
+            continue
+        runs += 1
+        agents += max(0, text.count(b'"type":"started"') - text.count(b'"type":"result"'))
+    return runs, agents
+
+
+def workflow_size():
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~")
+    try:
+        with open(os.path.join(base, ".claude.json"), encoding="utf-8") as f:
+            v = json.load(f).get("workflowSizeGuideline")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return v if isinstance(v, str) and re.fullmatch(r"[\w-]{1,24}", v) else None
+
+
 
 
 data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig").strip() or "{}")  # tolerate a BOM / empty input
@@ -95,6 +207,17 @@ model = get(data, "model", "display_name")
 if model:
     effort = get(data, "effort", "level")
     line1.append(model + (f" {DIM}({effort}){RESET}" if effort else ""))
+transcript = data.get("transcript_path")
+if isinstance(transcript, str) and transcript:
+    if ultracode_on(transcript):
+        size = workflow_size()
+        line1.append(f"{MAGENTA}⚡ultracode{RESET}" + (f" {DIM}({size}){RESET}" if size else ""))
+    mode = permission_mode(transcript)
+    if mode and mode != "default":
+        line1.append(f"{YELLOW if mode in ('auto', 'acceptEdits') else RED if mode.startswith('bypass') else CYAN}{mode}{RESET}")
+    runs, busy = workflows(transcript)
+    if runs:
+        line1.append(f"{MAGENTA}wf {runs}{RESET}" + (f" {DIM}· {busy} agent{'s' if busy != 1 else ''}{RESET}" if busy else ""))
 if data.get("fast_mode"):
     line1.append(f"{YELLOW}fast{RESET}")
 agent = get(data, "agent", "name")

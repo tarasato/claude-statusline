@@ -3,11 +3,11 @@
 แถบสถานะใต้ช่องพิมพ์ของ Claude Code แสดง 2 บรรทัด:
 
 ```
-common · main* · Opus 5.5 (high) · fast
+common · main* · Opus 5.5 (high) · fast · ⚡ultracode (unrestricted) · auto · wf 1 · 3 agents
 ctx ▓▓▓▓░░░░░░ 43% (85k/200k) · 5h 84% ↻ 14:33 (2h 13m 05s) · 7d 41% ↻ Sat 31 (2d 04h 13m 05s) · $1.23 · 1h15m · +156/-23
 ```
 
-- บรรทัด 1: โฟลเดอร์ · git branch (`*` = มีไฟล์ที่ยังไม่ commit) · model (effort) · fast mode · ชื่อ agent · vim mode
+- บรรทัด 1: โฟลเดอร์ · git branch (`*` = มีไฟล์ที่ยังไม่ commit) · model (effort) · fast mode · ⚡ultracode (ขนาด workflow) · โหมดสิทธิ์ (auto / plan / acceptEdits / bypassPermissions — ไม่แสดงเมื่อเป็น default) · workflow ที่กำลังรัน + จำนวน agent ที่ยังทำงาน · ชื่อ agent · vim mode
 - บรรทัด 2: context ที่ใช้ (เขียว < 50% · เหลือง < 80% · แดง) · โควตา 5 ชั่วโมง / 7 วัน + เวลารีเซ็ต (เวลาที่เหลือ วัน/ชั่วโมง/นาที/วินาที) · ค่าใช้จ่าย · เวลา · บรรทัดที่แก้
 - โควตา 5h/7d ขึ้นเฉพาะแพ็กเกจ Pro / Max / Ultra และหลัง Claude ตอบครั้งแรกใน session
 
@@ -115,7 +115,7 @@ Claude Code อ่าน `settings.json` ตอนเปิด → เห็น 
 
 แต่ละรอบคือ process ใหม่ (เปิด Python → รัน → ปิด) ไม่มีอะไรค้างอยู่เบื้องหลัง ใช้ประมาณ 0.1 วินาทีต่อรอบ
 
-### ข้อมูลมาจากไหน (3 แหล่ง)
+### ข้อมูลมาจากไหน (4 แหล่ง)
 
 **ก. JSON จาก Claude Code ทาง stdin** (แหล่งหลัก) — ตัวอย่างบางส่วน:
 
@@ -175,6 +175,15 @@ left = countdown(resets - time.time())   # resets_at − เวลาปัจ�
 ```
 
 `countdown()` ใช้ `divmod` แตกเป็นวัน (86400) → ชั่วโมง (3600) → นาที (60) → วินาที ได้ `2d 04h 13m 05s` · `resets_at` คงที่ แต่ `time.time()` เปลี่ยน + `refreshInterval: 1` ให้คำนวณใหม่ทุกวินาที จึงนับถอยหลังได้ · `time.localtime()` แปลง epoch เป็นเวลาตาม timezone ของเครื่อง (`20:11`, `Sun 08`)
+
+**ง. อ่านจากไฟล์ของ session เอง: ultracode · โหมดสิทธิ์ · workflow** — JSON ของ Claude Code ไม่มี field เหล่านี้ (ดู [schema](https://code.claude.com/docs/en/statusline)) script จึงอ่านไฟล์ที่ Claude Code เขียนไว้แล้วจาก `transcript_path` (อ่านอย่างเดียว ไม่ต่อเน็ต ใช้ไม่กี่ ms):
+
+| ที่แสดง | อ่านจาก |
+|---|---|
+| `⚡ultracode` | ข้อความ `Ultracode on (this session only)…` ที่คำสั่ง `/effort` เขียนลง transcript (record ของ user ที่ content ขึ้นต้น `<local-command-stdout>Ultracode o…` — อันล่าสุดชนะ, `off` = ปิด) · transcript ยาวหลายสิบ MB จึงอ่านเฉพาะส่วนที่เพิ่มมาตั้งแต่รอบก่อน จำตำแหน่งไว้ที่ `~/.cache/claude-statusline-state/sessmode.json` (รอบแรกประมาณ 20 ms หลังจากนั้น ~1 ms) |
+| `(unrestricted)` | `workflowSizeGuideline` ใน `~/.claude.json` (ตั้งใน `/config` → Dynamic workflow size) อ่านแค่ key นี้ |
+| `auto` / `plan` / … | `"permissionMode"` ของ record ล่าสุดใน 256 KB ท้าย transcript |
+| `wf 1 · 3 agents` | `<session>/subagents/workflows/wf_*/journal.jsonl` ที่ยังไม่มี `<session>/workflows/wf_*.json` (= ยังไม่จบ) และขยับภายใน 15 นาที · agent = `started` − `result` ใน journal |
 
 ### สีและ 2 บรรทัด
 
