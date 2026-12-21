@@ -90,8 +90,65 @@ ULTRA_MARK = b'"content":"<local-command-stdout>Ultracode o'  # the /effort noti
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-statusline-state", "sessmode.json")  # not ~/.cache/claude-statusline: that is where this repo is often cloned
 
 
-def ultracode_on(transcript):
-    """Last "Ultracode on/off" notice in the transcript; only the bytes added since last time are read."""
+def claude_start(pid=None, proc="/proc"):
+    """Start time (epoch s) of the Claude Code process above this one (Linux /proc only), else None.
+
+    "Ultracode on (this session only)" lasts for that process: after a restart (claude --resume)
+    it is off again with no "off" notice in the transcript.
+    """
+    try:
+        pid = os.getppid() if pid is None else pid
+        with open(os.path.join(proc, "stat"), encoding="utf-8") as f:
+            m = re.search(r"^btime (\d+)$", f.read(), re.M)
+        if not m:
+            return None
+        btime = int(m.group(1))
+        for _ in range(8):
+            if pid <= 1:
+                break
+            with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8") as f:
+                stat = f.read()
+            close = stat.rindex(")")
+            comm = stat[stat.index("(") + 1 : close]
+            fields = stat[close + 2 :].split()  # fields[0] = state (3rd) ... fields[19] = starttime (22nd)
+            try:
+                with open(os.path.join(proc, str(pid), "cmdline"), "rb") as f:
+                    argv0 = os.path.basename(f.read().split(b"\0")[0].decode("utf-8", "replace"))
+            except OSError:
+                argv0 = ""
+            if comm == "claude" or argv0 == "claude":
+                return btime + int(fields[19]) / 100.0  # USER_HZ = 100
+            pid = int(fields[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def record_time(buf, i):
+    """"timestamp" (epoch s) of the transcript line around byte i of buf, else None."""
+    start = buf.rfind(b"\n", 0, i) + 1
+    end = buf.find(b"\n", i)
+    m = re.search(rb'"timestamp":"([^"]{10,40})"', buf[start : end if end >= 0 else len(buf)])
+    if not m:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(m.group(1).decode().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def ultracode_on(transcript, since=None):
+    """Last "Ultracode on/off" notice in the transcript; only the bytes added since last time are read.
+
+    An "on" older than the running claude process (since, default claude_start()) is stale.
+    """
+    start = claude_start() if since is None else since
+
+    def fresh(r):
+        ts = r.get("at")
+        return bool(r.get("ultra")) and not (start and isinstance(ts, (int, float)) and ts < start)
+
     try:
         size = os.path.getsize(transcript)
     except OSError:
@@ -106,9 +163,11 @@ def ultracode_on(transcript):
     rec = cache.get(transcript)
     if not isinstance(rec, dict) or not isinstance(rec.get("pos"), int) or rec["pos"] > size:
         rec = {"pos": 0, "ultra": False}
+    if "at" not in rec:  # new file, or a cache from before notice times were kept: scan from the start
+        rec = {"pos": 0, "ultra": False, "at": None}
     if rec["pos"] == size:
-        return bool(rec.get("ultra"))
-    ultra, pos, keep = bool(rec.get("ultra")), rec["pos"], len(ULTRA_MARK) + 2
+        return fresh(rec)
+    ultra, ts, pos, keep = bool(rec.get("ultra")), rec.get("at"), rec["pos"], len(ULTRA_MARK) + 2
     try:
         with open(transcript, "rb") as f:
             f.seek(max(0, pos - keep))
@@ -121,9 +180,24 @@ def ultracode_on(transcript):
                 i = buf.rfind(ULTRA_MARK)
                 if i >= 0 and i + len(ULTRA_MARK) + 1 < len(buf):
                     ultra = buf[i + len(ULTRA_MARK) : i + len(ULTRA_MARK) + 2] == b"n "
+                    ts = record_time(buf, i)
                 tail = buf[-keep:]
     except OSError:
-        return ultra
+        return fresh({"ultra": ultra, "at": ts})
+    rec = {"pos": size, "ultra": ultra, "at": ts}
+    cache[transcript] = rec
+    if len(cache) > 50:
+        for k in list(cache)[: len(cache) - 50]:
+            del cache[k]
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        tmp = CACHE + ".%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f)
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
+    return fresh(rec)
     rec = {"pos": size, "ultra": ultra}
     cache[transcript] = rec
     if len(cache) > 50:
