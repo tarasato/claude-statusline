@@ -1,4 +1,6 @@
-# Claude Code status line
+# quota-statusline
+
+ปลั๊กอิน Claude Code · A two-line status line for Claude Code: limits with a countdown, context, effort, cost, running agents.
 
 แถบสถานะใต้ช่องพิมพ์ของ Claude Code แสดง 2 บรรทัด:
 
@@ -12,7 +14,20 @@ ctx ▓▓▓▓░░░░░░ 43% (85k/200k) · 5h 84% ↻ 14:33 (2h 13m 05
 - โควตา 5h/7d ขึ้นเฉพาะแพ็กเกจ Pro / Max / Ultra และหลัง Claude ตอบครั้งแรกใน session
 - `Fable 3%` = โควตารายสัปดาห์ของโมเดล Fable (รีเซ็ตพร้อม 7d) · Claude Code ไม่ส่งค่านี้ให้ status line จึงรัน `claude -p /usage` เบื้องหลังทุก 5 นาที (รวมทุก session · ไม่ใช้ token · ไม่โหลด hook / plugin / MCP) แล้วเก็บไว้ที่ `~/.cache/claude-statusline-state/usage.json` · ค่าเก่าเกิน 30 นาทีไม่แสดง · แพ็กเกจที่ `/usage` ไม่มีบรรทัด Fable ก็ไม่ขึ้น
 
-## ติดตั้งบนเครื่องใหม่
+## ติดตั้งแบบปลั๊กอิน (แนะนำ)
+
+```bash
+claude plugin marketplace add tarasato/quota-statusline
+claude plugin install quota-statusline@quota-statusline
+```
+
+แล้วใน Claude Code พิมพ์ `/reload-plugins` และ `/quota-statusline:statusline on` (ปิดด้วย `off`)
+
+- ต้องสั่ง `on` หนึ่งครั้ง เพราะ Claude Code ไม่เปิดให้ปลั๊กอินตั้ง status line หลักเอง คำสั่งนี้คัดลอก script ไปที่ `~/.claude/statusline.py` และใส่ `statusLine` ใน `~/.claude/settings.json` (สำรองของเดิมเป็น `.bak`)
+- ปลั๊กอินออกรุ่นใหม่ = script อัปเดตให้เองตอนเริ่ม session ถัดไป
+- สั่ง `off` ก่อนถอนปลั๊กอิน
+
+## ติดตั้งแบบไม่ใช้ปลั๊กอิน
 
 ต้องมี Python 3.8+ (ไม่ต้องลง package เพิ่ม) · คัดลอกทั้งโฟลเดอร์นี้ไปที่เครื่องนั้น (git / USB / zip) แล้ว:
 
@@ -69,7 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 
 ## ทำงานยังไง
 
-ไม่ใช่ plugin ที่ฝังใน Claude Code — เป็น **โปรแกรมธรรมดาที่ Claude Code สั่งรัน แล้วเอาสิ่งที่มัน print ออกมาไปแสดงใต้ช่องพิมพ์**
+ตัวแถบเองเป็น **โปรแกรมธรรมดาที่ Claude Code สั่งรัน แล้วเอาสิ่งที่มัน print ออกมาไปแสดงใต้ช่องพิมพ์**
 
 ### มาอยู่ตรงนั้นได้ยังไง
 

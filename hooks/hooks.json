@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/plugin_setup.py\" sync || python \"${CLAUDE_PLUGIN_ROOT}/plugin_setup.py\" sync", "async": true, "timeout": 10 }]
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "quota-statusline",
+  "description": "A status line that shows your Claude Code limits",
+  "owner": { "name": "tarasato" },
+  "plugins": [
+    { "name": "quota-statusline", "source": "./", "description": "Two-line status line with limits, countdowns, context and cost" }
+  ]
+}
