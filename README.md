@@ -232,3 +232,7 @@ open(os.path.expanduser("~/.claude/statusline-last.json"), "w").write(json.dumps
 | `statusline.py` | ตัว status line (อ่าน JSON ของ session จาก stdin — [schema](https://code.claude.com/docs/en/statusline)) |
 | `merge_settings.py` | ใส่ `statusLine` ลง settings.json อย่างปลอดภัย |
 | `install.sh` / `install.ps1` | ตัวติดตั้ง Linux-macOS / Windows |
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,8 +1,16 @@
 {
   "name": "quota-statusline",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Two-line status line: model, effort, ultracode, context, 5-hour / 7-day / Fable limits with a countdown, cost and agents",
-  "author": { "name": "tarasato" },
+  "author": {
+    "name": "tarasato"
+  },
   "repository": "https://github.com/tarasato/quota-statusline",
-  "keywords": ["statusline", "usage", "limits", "ultracode"]
+  "keywords": [
+    "statusline",
+    "usage",
+    "limits",
+    "ultracode"
+  ],
+  "license": "MIT"
 }
