@@ -180,7 +180,7 @@ left = countdown(resets - time.time())   # resets_at − เวลาปัจ�
 
 | ที่แสดง | อ่านจาก |
 |---|---|
-| `⚡ultracode` | ข้อความ `Ultracode on (this session only)…` ที่คำสั่ง `/effort` เขียนลง transcript (record ของ user ที่ content ขึ้นต้น `<local-command-stdout>Ultracode o…` — อันล่าสุดชนะ, `off` = ปิด) · transcript ยาวหลายสิบ MB จึงอ่านเฉพาะส่วนที่เพิ่มมาตั้งแต่รอบก่อน จำตำแหน่งไว้ที่ `~/.cache/claude-statusline-state/sessmode.json` (รอบแรกประมาณ 20 ms หลังจากนั้น ~1 ms) |
+| `⚡ultracode` | ข้อความ `Ultracode on (this session only)…` ที่คำสั่ง `/effort` เขียนลง transcript (record ของ user ที่ content ขึ้นต้น `<local-command-stdout>Ultracode o…` — หรือ `Set effort level to … · Ultracode on` เมื่อเปลี่ยน effort พร้อมกัน (2.1.352) และ record `ultra_effort_enter` / `ultra_effort_exit` ตอน prompt ถัดไป · อันล่าสุดชนะ, `off` = ปิด) · transcript ยาวหลายสิบ MB จึงอ่านเฉพาะส่วนที่เพิ่มมาตั้งแต่รอบก่อน จำตำแหน่งไว้ที่ `~/.cache/claude-statusline-state/sessmode.json` (รอบแรกประมาณ 20 ms หลังจากนั้น ~1 ms) |
 | `(unrestricted)` | `workflowSizeGuideline` ใน `~/.claude.json` (ตั้งใน `/config` → Dynamic workflow size) อ่านแค่ key นี้ |
 | `auto` / `plan` / … | `"permissionMode"` ของ record ล่าสุดใน 256 KB ท้าย transcript |
 | `wf 1 · 3 agents` | `<session>/subagents/workflows/wf_*/journal.jsonl` ที่ยังไม่มี `<session>/workflows/wf_*.json` (= ยังไม่จบ) และขยับภายใน 15 นาที · agent = `started` − `result` ใน journal |

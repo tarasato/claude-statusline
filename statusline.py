@@ -86,7 +86,19 @@ def limit(label, window):
         left = countdown(resets - time.time())
         text += f" {DIM}↻ {time.strftime(fmt, time.localtime(resets))} ({left}){RESET}"
     return text
-ULTRA_MARK = b'"content":"<local-command-stdout>Ultracode o'  # the /effort notice (a real user record)
+# What says that ultracode was turned on or off, in the transcript (raw bytes; no quotes inside a
+# notice, so quoted text cannot match):
+#   "Ultracode on (this session only): ..." / "Ultracode off. ..."       /effort, only ultracode changed
+#   "Set effort level to max (...): ... · Ultracode on"                  /effort, both changed (2.1.352)
+#   ultra_effort_enter / ultra_effort_exit                               written with the next prompt
+OUT_MARK = b'"content":"<local-command-stdout>'
+EFFORT_MARK = b'"attachment":{"type":"ultra_effort_'
+NOTICE = re.compile(
+    rb'"content":"<local-command-stdout>(?:Set (?:effort level|model) to [^"\\]{1,900}? \xc2\xb7 )?Ultracode o(n|ff)(?![\w-])'
+)
+RECORD = re.compile(rb'"attachment":\{"type":"ultra_effort_(enter|exit)"')
+NOTICE_MAX = 1200  # bytes kept between reads, so a notice cut in two is still found
+CACHE_V = 2  # raise when more notices are recognised: older cache entries are rescanned once
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-statusline-state", "sessmode.json")  # not ~/.cache/claude-statusline: that is where this repo is often cloned
 
 
@@ -138,8 +150,25 @@ def record_time(buf, i):
         return None
 
 
+def last_signal(buf):
+    """(on?, byte offset) of the last ultracode signal in buf, else None."""
+    found = []
+    for mark, rx, on in ((OUT_MARK, NOTICE, b"n"), (EFFORT_MARK, RECORD, b"enter")):
+        i = buf.rfind(mark)
+        while i >= 0:
+            m = rx.match(buf, i)
+            if m:
+                found.append((i, m.group(1) == on))
+                break
+            i = buf.rfind(mark, 0, i + len(mark) - 1)
+    if not found:
+        return None
+    i, on = max(found)
+    return on, i
+
+
 def ultracode_on(transcript, since=None):
-    """Last "Ultracode on/off" notice in the transcript; only the bytes added since last time are read.
+    """Last "Ultracode on/off" signal in the transcript; only the bytes added since last time are read.
 
     An "on" older than the running claude process (since, default claude_start()) is stale.
     """
@@ -163,11 +192,11 @@ def ultracode_on(transcript, since=None):
     rec = cache.get(transcript)
     if not isinstance(rec, dict) or not isinstance(rec.get("pos"), int) or rec["pos"] > size:
         rec = {"pos": 0, "ultra": False}
-    if "at" not in rec:  # new file, or a cache from before notice times were kept: scan from the start
+    if rec.get("v") != CACHE_V:  # new file, or an older cache entry: scan from the start
         rec = {"pos": 0, "ultra": False, "at": None}
     if rec["pos"] == size:
         return fresh(rec)
-    ultra, ts, pos, keep = bool(rec.get("ultra")), rec.get("at"), rec["pos"], len(ULTRA_MARK) + 2
+    ultra, ts, pos, keep = bool(rec.get("ultra")), rec.get("at"), rec["pos"], NOTICE_MAX
     try:
         with open(transcript, "rb") as f:
             f.seek(max(0, pos - keep))
@@ -177,14 +206,15 @@ def ultracode_on(transcript, since=None):
                 if not chunk:
                     break
                 buf = tail + chunk
-                i = buf.rfind(ULTRA_MARK)
-                if i >= 0 and i + len(ULTRA_MARK) + 1 < len(buf):
-                    ultra = buf[i + len(ULTRA_MARK) : i + len(ULTRA_MARK) + 2] == b"n "
-                    ts = record_time(buf, i)
+                hit = last_signal(buf)
+                if hit:
+                    ultra = hit[0]
+                    when = record_time(buf, hit[1])
+                    ts = when if when is not None else ts
                 tail = buf[-keep:]
     except OSError:
         return fresh({"ultra": ultra, "at": ts})
-    rec = {"pos": size, "ultra": ultra, "at": ts}
+    rec = {"v": CACHE_V, "pos": size, "ultra": ultra, "at": ts}
     cache[transcript] = rec
     if len(cache) > 50:
         for k in list(cache)[: len(cache) - 50]:
