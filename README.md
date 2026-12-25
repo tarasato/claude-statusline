@@ -10,6 +10,7 @@ ctx ▓▓▓▓░░░░░░ 43% (85k/200k) · 5h 84% ↻ 14:33 (2h 13m 05
 - บรรทัด 1: โฟลเดอร์ · git branch (`*` = มีไฟล์ที่ยังไม่ commit) · model (effort) · fast mode · ⚡ultracode (ขนาด workflow) · โหมดสิทธิ์ (auto / plan / acceptEdits / bypassPermissions — ไม่แสดงเมื่อเป็น default) · workflow ที่กำลังรัน + จำนวน agent ที่ยังทำงาน · ชื่อ agent · vim mode
 - บรรทัด 2: context ที่ใช้ (เขียว < 50% · เหลือง < 80% · แดง) · โควตา 5 ชั่วโมง / 7 วัน + เวลารีเซ็ต (เวลาที่เหลือ วัน/ชั่วโมง/นาที/วินาที) · ค่าใช้จ่าย · เวลา · บรรทัดที่แก้
 - โควตา 5h/7d ขึ้นเฉพาะแพ็กเกจ Pro / Max / Ultra และหลัง Claude ตอบครั้งแรกใน session
+- `Fable 3%` = โควตารายสัปดาห์ของโมเดล Fable (รีเซ็ตพร้อม 7d) · Claude Code ไม่ส่งค่านี้ให้ status line จึงรัน `claude -p /usage` เบื้องหลังทุก 5 นาที (รวมทุก session · ไม่ใช้ token · ไม่โหลด hook / plugin / MCP) แล้วเก็บไว้ที่ `~/.cache/claude-statusline-state/usage.json` · ค่าเก่าเกิน 30 นาทีไม่แสดง · แพ็กเกจที่ `/usage` ไม่มีบรรทัด Fable ก็ไม่ขึ้น
 
 ## ติดตั้งบนเครื่องใหม่
 

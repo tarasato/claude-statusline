@@ -9,6 +9,10 @@ Session modes that are not in the status line JSON are read from the session's o
 the permission mode (`permissionMode` of the last transcript record), running workflows and their
 agents (subagents/workflows/wf_*/journal.jsonl) and the workflow size (workflowSizeGuideline in
 ~/.claude.json).
+
+The weekly limit of the Fable models is not in the JSON either: `claude -p /usage` prints it (no model
+call, no tokens). It takes seconds, so a detached process runs it every 5 minutes and this script
+shows the cached answer (usage.json next to CACHE; Agent Lab reads the same file).
 """
 import json
 import os
@@ -73,6 +77,79 @@ def countdown(secs):
     if h:
         return f"{h}h {m:02d}m {s:02d}s"
     return f"{m}m {s:02d}s"
+
+
+USAGE_EVERY = 5 * 60  # s between two looks at /usage, all sessions together (also after a failure)
+USAGE_MAX_AGE = 30 * 60  # s: an older answer is not shown
+
+
+def usage_dir():
+    return os.path.dirname(CACHE)
+
+
+def parse_usage(text):
+    """{"pct", "same_reset"} of the "Current week (Fable)" line of /usage, else None."""
+    row = re.compile(r"^Current week \(([^)]+)\): (\d+(?:\.\d+)?)% used(?:.*?\bresets (.+))?$", re.M)
+    rows = {m.group(1).lower(): (float(m.group(2)), (m.group(3) or "").strip()) for m in row.finditer(text)}
+    if "fable" not in rows:
+        return None
+    pct, resets = rows["fable"]
+    return {"pct": pct, "same_reset": bool(resets) and resets == rows.get("all models", (0, ""))[1]}
+
+
+def refresh_usage():
+    """--refresh-usage: ask Claude Code and write usage.json. Runs detached from the status line."""
+    import shutil
+
+    run = os.path.join(usage_dir(), "run")  # an empty folder: no project settings
+    os.makedirs(run, exist_ok=True)
+    exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    # no user settings, no MCP servers: no hooks, no plugins (a second Telegram plugin would take
+    # the bot away from the running session) and no status line inside this one
+    out = subprocess.run(
+        [exe, "-p", "/usage", "--setting-sources", "local", "--strict-mcp-config", "--no-session-persistence"],
+        cwd=run, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60,
+    ).stdout.decode("utf-8", "replace")
+    if "Current week (" not in out:
+        return  # not logged in, offline, or another wording: keep the last answer until it is too old
+    tmp = os.path.join(usage_dir(), "usage.json.%d" % os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"at": time.time(), "fable": parse_usage(out)}, f)
+    os.replace(tmp, os.path.join(usage_dir(), "usage.json"))
+
+
+def fable_week(seven):
+    """The Fable weekly window like the JSON's own ones, from usage.json; starts a refresh when due."""
+    now = time.time()
+    stamp = os.path.join(usage_dir(), "usage.stamp")
+    try:
+        due = now - os.path.getmtime(stamp) >= USAGE_EVERY
+    except OSError:
+        due = True
+    if due:
+        try:
+            os.makedirs(usage_dir(), exist_ok=True)
+            with open(stamp, "w"):  # first: the other sessions see that somebody is on it
+                pass
+            os.utime(stamp)
+            opts = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
+            subprocess.Popen(
+                [sys.executable, os.path.abspath(__file__), "--refresh-usage"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opts,
+            )
+        except OSError:
+            pass
+    try:
+        with open(os.path.join(usage_dir(), "usage.json"), encoding="utf-8") as f:
+            u = json.load(f)
+        if not 0 <= now - u["at"] <= USAGE_MAX_AGE or not u["fable"]:
+            return None
+        resets = get(seven, "resets_at") if u["fable"]["same_reset"] else None
+        if resets and u["at"] < resets <= now:
+            return None  # read before the week started again
+        return {"used_percentage": u["fable"]["pct"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def limit(label, window):
@@ -297,6 +374,13 @@ def workflow_size():
 
 
 
+if sys.argv[1:] == ["--refresh-usage"]:
+    try:
+        refresh_usage()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    sys.exit(0)
+
 data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig").strip() or "{}")  # tolerate a BOM / empty input
 sep = f" {DIM}·{RESET} "
 
@@ -344,6 +428,10 @@ if pct is not None:
     line2.append(ctx)
 for label, key in (("5h", "five_hour"), ("7d", "seven_day")):
     text = limit(label, get(data, "rate_limits", key))
+    if text:
+        line2.append(text)
+if get(data, "rate_limits"):  # subscription plans only
+    text = limit("Fable", fable_week(get(data, "rate_limits", "seven_day")))
     if text:
         line2.append(text)
 cost = get(data, "cost", "total_cost_usd")
